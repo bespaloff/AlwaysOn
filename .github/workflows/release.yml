@@ -105,9 +105,7 @@ jobs:
 
       - name: Assemble the download page
         if: env.HAS_SECRETS == 'true'
-        run: |
-          ./deploy.sh local
-          tar -czf build/site.tar.gz -C build/site .
+        run: ./deploy.sh local
 
       - name: Publish the release
         if: env.HAS_SECRETS == 'true'

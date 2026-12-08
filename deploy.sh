@@ -22,7 +22,10 @@ mkdir -p "$OUT"
 cp -R site/ "$OUT/"
 cp "$DMG" "$OUT/AlwaysOn.dmg"
 sed -i '' -e "s/__VERSION__/$VERSION/g" -e "s/__SIZE__/$SIZE/g" -e "s/__SHA__/$SHA/g" "$OUT/index.html"
-echo "Assembled $OUT (version $VERSION, $SIZE)"
+# The same page as one archive, for release uploads. Without macOS-only metadata,
+# which would show up as stray "._" files on a Linux server.
+COPYFILE_DISABLE=1 tar --no-xattrs -czf build/site.tar.gz -C "$OUT" .
+echo "Assembled $OUT and build/site.tar.gz (version $VERSION, $SIZE)"
 [ "$1" = "local" ] && exit 0
 
 : "${DEPLOY_HOST:?Set DEPLOY_HOST=user@host in the environment or in .deploy.env}"

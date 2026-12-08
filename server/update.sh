@@ -33,7 +33,8 @@ if ! curl -fsSL -m 120 -o "$tmp/site.tar.gz" "https://github.com/$REPO/releases/
 fi
 
 mkdir "$tmp/site"
-tar -xzf "$tmp/site.tar.gz" -C "$tmp/site" --no-same-owner --no-same-permissions
+tar -xzf "$tmp/site.tar.gz" -C "$tmp/site" --no-same-owner --no-same-permissions --warning=no-unknown-keyword
+find "$tmp/site" -name '._*' -delete
 
 # Refuse anything that does not look like the page: missing files, links or other special
 # files, or a download whose checksum is not the one printed on the page.
