@@ -3,11 +3,12 @@ import IOKit
 import IOKit.ps
 import IOKit.pwr_mgt
 import ServiceManagement
+import notify
 
 // MARK: - Sleep blocking
 
-/// While active, the Mac never sleeps: not when idle, not when the lid is closed.
-/// The display is still free to turn off.
+/// Keeps the Mac awake while idle and can also block sleep when the lid closes.
+/// The display can still turn off.
 ///
 /// Two layers:
 ///  1. Basic, no password: power assertions plus the kernel's lid-close override.
@@ -19,20 +20,31 @@ import ServiceManagement
 final class SleepBlocker {
     static let rulePath = "/etc/sudoers.d/alwayson"
 
-    private var assertions: [IOPMAssertionID] = []
+    private var idleSleepAssertion: IOPMAssertionID?
+    private var systemSleepAssertion: IOPMAssertionID?
     private var rootDomain: io_connect_t = 0
+    private var lidSleepDisabled: Bool?
+    private var powerSourceToken: Int32?
     private var timer: Timer?
     private var activity: NSObjectProtocol?
-    private var fullBlockFailed = false
+    private var failedFullBlockRequest: Bool?
 
-    /// False if macOS refused the lid-close override on the last attempt.
+    /// False if macOS refused the last change to lid-close sleep.
     private(set) var lidOverrideOK = true
 
     /// True once the one-time admin rule is in place.
     var hasAdminRule: Bool { FileManager.default.fileExists(atPath: Self.rulePath) }
 
     /// True if the rule exists but macOS would not let us use it.
-    var fullBlockBroken: Bool { hasAdminRule && fullBlockFailed }
+    var fullBlockBroken: Bool { hasAdminRule && failedFullBlockRequest != nil }
+
+    var allowLidSleepOnBattery: Bool {
+        get { UserDefaults.standard.bool(forKey: "allowLidSleepOnBattery") }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "allowLidSleepOnBattery")
+            refresh()
+        }
+    }
 
     init() {
         // Moments when macOS is known to reset the lid-close override.
@@ -41,14 +53,22 @@ final class SleepBlocker {
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main, using: refresh)
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main, using: refresh)
+
+        var token: Int32 = 0
+        let status = notify_register_dispatch(kIOPSNotifyPowerSource, &token, .main) { [weak self] _ in
+            self?.refresh()
+        }
+        if status == NOTIFY_STATUS_OK { powerSourceToken = token }
+    }
+
+    deinit {
+        if let powerSourceToken { notify_cancel(powerSourceToken) }
     }
 
     func start() {
         guard timer == nil else { return }
 
-        // Power assertions stop idle sleep. macOS drops them by itself if the app dies.
-        hold(kIOPMAssertionTypePreventUserIdleSystemSleep)
-        hold(kIOPMAssertionTypePreventSystemSleep)
+        idleSleepAssertion = hold(kIOPMAssertionTypePreventUserIdleSystemSleep)
 
         // Keep our timer punctual (no App Nap) while we are on duty.
         activity = ProcessInfo.processInfo.beginActivity(
@@ -61,7 +81,7 @@ final class SleepBlocker {
         timer.tolerance = 0.5
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
-        fullBlockFailed = false
+        failedFullBlockRequest = nil
         refresh()
     }
 
@@ -69,31 +89,62 @@ final class SleepBlocker {
         guard timer != nil else { return }
         timer?.invalidate()
         timer = nil
-        assertions.forEach { IOPMAssertionRelease($0) }
-        assertions.removeAll()
+        if let idleSleepAssertion { IOPMAssertionRelease(idleSleepAssertion) }
+        idleSleepAssertion = nil
+        setSystemSleepBlock(false)
         if let activity { ProcessInfo.processInfo.endActivity(activity) }
         activity = nil
-        _ = setLidSleep(disabled: false)
-        lidOverrideOK = true
         setFullBlock(false)
+        applyLidSleepOverride(false)
     }
 
     /// Re-applies everything. Cheap when nothing has changed.
-    func refresh() {
+    private func refresh() {
         guard timer != nil else { return }
-        lidOverrideOK = setLidSleep(disabled: true)
+        let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue()
+        let powerSource = info.flatMap { IOPSGetProvidingPowerSourceType($0)?.takeUnretainedValue() }
+            .map { $0 as String }
+        let onBattery = powerSource == kIOPMBatteryPowerKey
+
+        // Release sleep blocks before the lid closes. Clearing the lid override can
+        // also trigger sleep if the lid is already closed.
+        if allowLidSleepOnBattery && (onBattery || powerSource == nil) {
+            setSystemSleepBlock(false)
+            setFullBlock(false)
+            applyLidSleepOverride(false)
+            return
+        }
+
+        setSystemSleepBlock(true)
+        applyLidSleepOverride(true)
         // With the full block on, macOS cannot even do its low-battery sleep and would
         // simply lose power. So below 5% on battery we step aside until it charges.
-        setFullBlock(!batteryIsCritical())
+        let criticalBattery = onBattery && info.map(batteryIsCritical) == true
+        setFullBlock(!criticalBattery)
     }
 
     // MARK: Basic layer
 
-    private func hold(_ type: String) {
+    private func hold(_ type: String) -> IOPMAssertionID? {
         var id: IOPMAssertionID = 0
         let result = IOPMAssertionCreateWithName(
             type as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn), "AlwaysOn: never sleep" as CFString, &id)
-        if result == kIOReturnSuccess { assertions.append(id) }
+        return result == kIOReturnSuccess ? id : nil
+    }
+
+    private func setSystemSleepBlock(_ blocked: Bool) {
+        if blocked && systemSleepAssertion == nil {
+            systemSleepAssertion = hold(kIOPMAssertionTypePreventSystemSleep)
+        } else if !blocked, let systemSleepAssertion {
+            IOPMAssertionRelease(systemSleepAssertion)
+            self.systemSleepAssertion = nil
+        }
+    }
+
+    private func applyLidSleepOverride(_ disabled: Bool) {
+        guard disabled || lidSleepDisabled != false else { return }
+        lidOverrideOK = setLidSleep(disabled: disabled)
+        lidSleepDisabled = lidOverrideOK ? disabled : nil
     }
 
     /// Tells the kernel's power manager whether closing the lid should put the Mac to sleep.
@@ -134,7 +185,7 @@ final class SleepBlocker {
         let source = "do shell script \(quoted(shell)) with prompt \(quoted(prompt)) with administrator privileges"
         var error: NSDictionary?
         NSAppleScript(source: source)?.executeAndReturnError(&error)
-        fullBlockFailed = false
+        failedFullBlockRequest = nil
         refresh()
         return error == nil && hasAdminRule
     }
@@ -145,7 +196,12 @@ final class SleepBlocker {
 
     /// Flips macOS's global "sleep disabled" switch, if we are allowed to.
     private func setFullBlock(_ on: Bool) {
-        guard hasAdminRule, !fullBlockFailed, sleepIsDisabled() != on else { return }
+        guard hasAdminRule else { return }
+        if sleepIsDisabled() == on {
+            failedFullBlockRequest = nil
+            return
+        }
+        guard failedFullBlockRequest != on else { return }
         let pmset = Process()
         pmset.executableURL = URL(fileURLWithPath: "/usr/bin/sudo")
         pmset.arguments = ["-n", "/usr/bin/pmset", "-a", "disablesleep", on ? "1" : "0"]
@@ -154,9 +210,9 @@ final class SleepBlocker {
         do {
             try pmset.run()
             pmset.waitUntilExit()
-            fullBlockFailed = pmset.terminationStatus != 0
+            failedFullBlockRequest = pmset.terminationStatus == 0 ? nil : on
         } catch {
-            fullBlockFailed = true
+            failedFullBlockRequest = on
         }
     }
 
@@ -168,11 +224,8 @@ final class SleepBlocker {
         return (value?.takeRetainedValue() as? Bool) ?? false
     }
 
-    private func batteryIsCritical() -> Bool {
-        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
-              let providing = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue(),
-              providing as String == kIOPMBatteryPowerKey,
-              let sources = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef]
+    private func batteryIsCritical(_ info: CFTypeRef) -> Bool {
+        guard let sources = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef]
         else { return false }
         for source in sources {
             if let description = IOPSGetPowerSourceDescription(info, source)?.takeUnretainedValue() as? [String: Any],
@@ -242,18 +295,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             accessibilityDescription: enabled ? "Always On: on" : "Always On: off")
         button.appearsDisabled = !enabled
         button.toolTip = enabled
-            ? "Always On: this Mac will not sleep. Click to turn off."
+            ? "Always On is keeping this Mac awake. Click to turn off."
             : "Always On is off: this Mac sleeps normally. Click to turn on."
     }
 
     private func showMenu() {
         let menu = NSMenu()
-        menu.addItem(disabledItem(enabled ? "Never Sleep: On" : "Never Sleep: Off"))
+        menu.addItem(disabledItem(enabled ? "Keep Awake: On" : "Keep Awake: Off"))
         if enabled && !blocker.lidOverrideOK {
-            menu.addItem(disabledItem("⚠︎ macOS refused the lid-close override"))
+            menu.addItem(disabledItem("⚠︎ macOS refused to change lid-close sleep"))
         }
         if blocker.fullBlockBroken {
-            menu.addItem(disabledItem("⚠︎ Full sleep block is not working"))
+            menu.addItem(disabledItem("⚠︎ Couldn't change Full Sleep Block"))
         }
         if !blocker.hasAdminRule {
             let setup = NSMenuItem(title: "Enable Full Sleep Block…", action: #selector(enableFullBlock), keyEquivalent: "")
@@ -263,6 +316,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             menu.addItem(setup)
         }
         menu.addItem(.separator())
+
+        let lidSleep = NSMenuItem(title: "Allow Sleep on Battery With Lid Closed",
+                                  action: #selector(toggleLidSleepOnBattery), keyEquivalent: "")
+        lidSleep.target = self
+        lidSleep.state = blocker.allowLidSleepOnBattery ? .on : .off
+        menu.addItem(lidSleep)
 
         let login = NSMenuItem(title: "Launch at Login", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
         login.target = self
@@ -281,6 +340,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         item.isEnabled = false
         return item
+    }
+
+    @objc private func toggleLidSleepOnBattery() {
+        blocker.allowLidSleepOnBattery.toggle()
     }
 
     @objc private func enableFullBlock() {
