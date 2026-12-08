@@ -1,0 +1,3 @@
+build/
+.deploy.env
+.DS_Store

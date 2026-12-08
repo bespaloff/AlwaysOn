@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en" data-awake="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Always On: keep your Mac awake</title>
+<meta name="description" content="A one-click menu bar app that keeps your Mac awake, even with the lid closed.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#FAF9F5">
+<meta property="og:title" content="Always On">
+<meta property="og:description" content="A one-click menu bar app that keeps your Mac awake, even with the lid closed.">
+<meta property="og:image" content="icon-512.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preload" href="fonts/source-serif-4.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face {
+  font-family: "Source Serif 4";
+  src: url("fonts/source-serif-4.woff2") format("woff2");
+  font-weight: 200 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Source Serif 4";
+  src: url("fonts/source-serif-4-italic.woff2") format("woff2");
+  font-weight: 200 900;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("fonts/instrument-sans.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --paper: #FAF9F5;
+  --card: #F0EEE6;
+  --ink: #141413;
+  --ink-soft: #3D3D3A;
+  --muted: #6B6A64;
+  --line: #E3E0D4;
+  --clay: #C96442;
+  --button: #141413;
+  --button-ink: #FAF9F5;
+  --serif: "Source Serif 4", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --sans: "Instrument Sans", "Helvetica Neue", Helvetica, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+}
+/* The page goes to sleep with the demo. */
+html[data-awake="false"] {
+  --paper: #191918;
+  --card: #242422;
+  --ink: #F5F4EE;
+  --ink-soft: #D9D7CC;
+  --muted: #A3A198;
+  --line: #363633;
+  --clay: #DE8262;
+  --button: #F5F4EE;
+  --button-ink: #141413;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 17px/1.6 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  transition: background-color .7s var(--ease), color .7s var(--ease);
+}
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 clamp(20px, 5vw, 56px); }
+a { color: inherit; text-underline-offset: .2em; text-decoration-thickness: 1px; }
+:focus-visible { outline: 2px solid var(--clay); outline-offset: 3px; border-radius: 4px; }
+svg { display: block; }
+
+/* Header */
+header { display: flex; align-items: center; justify-content: space-between; padding-block: 28px; }
+.wordmark { display: flex; align-items: center; gap: 10px; font: 500 21px/1 var(--serif); letter-spacing: -.01em; text-decoration: none; }
+.wordmark svg { width: 22px; height: 22px; color: var(--clay); }
+header nav a { font-size: 15px; text-decoration: none; }
+header nav a:hover { text-decoration: underline; }
+
+/* Hero */
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(40px, 6vw, 72px);
+  padding-block: clamp(40px, 9vw, 112px) clamp(64px, 10vw, 128px);
+  align-items: end;
+}
+@media (min-width: 940px) { .hero { grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); } }
+h1 {
+  margin: 0;
+  font: 400 clamp(2.7rem, 6.4vw, 5rem)/1.03 var(--serif);
+  letter-spacing: -.025em;
+  text-wrap: balance;
+}
+h1 em { font-style: italic; color: var(--clay); transition: color .7s var(--ease); }
+.lede { max-width: 31em; margin: 28px 0 0; font-size: clamp(1.05rem, 1.5vw, 1.2rem); line-height: 1.55; color: var(--ink-soft); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; margin-top: 36px; }
+.button {
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 15px 26px;
+  border-radius: 999px;
+  background: var(--button); color: var(--button-ink);
+  font: 500 16px/1 var(--sans);
+  text-decoration: none;
+  transition: transform .25s var(--ease), background-color .7s var(--ease), color .7s var(--ease);
+}
+.button:hover { transform: translateY(-2px); }
+.button:active { transform: translateY(0); }
+.button svg { width: 15px; height: 15px; }
+.meta { margin: 18px 0 0; font-size: 14px; color: var(--muted); }
+
+/* Demo: a corner of a Mac screen */
+.demo { margin: 0; border-radius: 22px; background: var(--card); overflow: hidden; transition: background-color .7s var(--ease); }
+.menubar {
+  display: flex; align-items: center; justify-content: flex-end; gap: 15px;
+  height: 38px; padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+  font: 500 13px/1 var(--sans);
+  color: var(--ink-soft);
+  transition: border-color .7s var(--ease);
+}
+.menubar > svg { height: 14px; width: auto; opacity: .8; }
+.cup {
+  position: relative;
+  display: grid; place-items: center;
+  width: 34px; height: 26px; padding: 0;
+  border: 0; border-radius: 7px;
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  color: var(--ink);
+  cursor: pointer;
+  transition: background-color .3s;
+}
+.cup:hover { background: color-mix(in srgb, var(--ink) 16%, transparent); }
+.cup svg { width: 19px; height: 19px; }
+.cup .bowl { fill: currentColor; stroke: currentColor; stroke-width: 0; transition: fill .3s; }
+.cup .steam { transition: opacity .3s; }
+html[data-awake="false"] .cup { color: var(--muted); background: transparent; }
+html[data-awake="false"] .cup .bowl { fill: transparent; stroke-width: 30; }
+html[data-awake="false"] .cup .steam { opacity: 0; }
+/* A quiet invitation to click, until someone does. */
+.cup::after {
+  content: ""; position: absolute; inset: -5px; border-radius: 11px;
+  border: 1.5px solid var(--clay); opacity: 0;
+  animation: invite 2.6s var(--ease) 1.4s infinite;
+}
+.cup.touched::after { animation: none; }
+@keyframes invite { 0% { opacity: 0; transform: scale(.86); } 30% { opacity: .9; } 100% { opacity: 0; transform: scale(1.18); } }
+
+.demo-body { padding: clamp(26px, 4vw, 40px) clamp(22px, 3.4vw, 36px) clamp(24px, 3.4vw, 34px); }
+.state { margin: 0; font: 400 clamp(2.2rem, 4vw, 3.1rem)/1 var(--serif); letter-spacing: -.02em; }
+.checks { list-style: none; margin: 26px 0 0; padding: 0; }
+.checks li {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+  transition: border-color .7s var(--ease);
+}
+.checks span:first-child { color: var(--ink-soft); }
+.checks span:last-child { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.checks span:last-child::before {
+  content: ""; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--clay); box-shadow: 0 0 0 1.5px var(--clay) inset;
+  transition: background-color .3s;
+}
+html[data-awake="false"] .checks span:last-child { color: var(--muted); }
+html[data-awake="false"] .checks span:last-child::before { background: transparent; box-shadow: 0 0 0 1.5px var(--muted) inset; }
+.hint { margin: 16px 0 0; font-size: 13px; color: var(--muted); }
+
+/* Sections: label on the left, substance on the right */
+section { border-top: 1px solid var(--line); padding-block: clamp(48px, 7vw, 88px); transition: border-color .7s var(--ease); }
+.row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px 48px; }
+@media (min-width: 820px) { .row { grid-template-columns: 200px minmax(0, 1fr); } }
+h2 { margin: 4px 0 0; font: 500 14px/1.4 var(--sans); letter-spacing: .01em; color: var(--muted); }
+h3 { margin: 0 0 8px; font: 500 1.42rem/1.2 var(--serif); letter-spacing: -.01em; }
+p { margin: 0; }
+.muted { color: var(--ink-soft); }
+
+.steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px 40px; }
+@media (min-width: 700px) { .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.steps .n { display: block; margin-bottom: 14px; font: italic 400 1.5rem/1 var(--serif); color: var(--clay); transition: color .7s var(--ease); }
+.steps p { color: var(--ink-soft); font-size: 16px; }
+
+ol.install { list-style: none; margin: 0; padding: 0; counter-reset: step; max-width: 40em; }
+ol.install li {
+  counter-increment: step;
+  display: grid; grid-template-columns: 2.4em 1fr; align-items: baseline;
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+  font: 400 clamp(1.15rem, 1.9vw, 1.38rem)/1.35 var(--serif);
+  transition: border-color .7s var(--ease);
+}
+ol.install li:first-child { border-top: 0; padding-top: 0; }
+ol.install li::before { content: counter(step); font-style: italic; color: var(--clay); transition: color .7s var(--ease); }
+.install-note { max-width: 40em; margin-top: 22px; font-size: 16px; color: var(--ink-soft); }
+
+dl.notes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px 48px; margin: 0; }
+@media (min-width: 700px) { dl.notes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+dl.notes dt { margin-bottom: 8px; font: 500 1.3rem/1.2 var(--serif); letter-spacing: -.01em; }
+dl.notes dd { margin: 0; font-size: 16px; color: var(--ink-soft); }
+dl.notes .wide { grid-column: 1 / -1; max-width: 44em; }
+code {
+  font: 400 .86em/1.4 var(--mono);
+  padding: .16em .42em; border-radius: 6px;
+  background: var(--card);
+  overflow-wrap: anywhere;
+  transition: background-color .7s var(--ease);
+}
+
+footer {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 40px;
+  border-top: 1px solid var(--line);
+  padding-block: 32px 56px;
+  font-size: 14px; color: var(--muted);
+  transition: border-color .7s var(--ease);
+}
+footer .sum { font: 400 12px/1.5 var(--mono); overflow-wrap: anywhere; max-width: 100%; }
+
+/* One orchestrated entrance, nothing after that. */
+@media (prefers-reduced-motion: no-preference) {
+  .rise { opacity: 0; transform: translateY(14px); animation: rise .9s var(--ease) forwards; }
+  .rise:nth-child(2) { animation-delay: .08s; }
+  .rise:nth-child(3) { animation-delay: .16s; }
+  .rise:nth-child(4) { animation-delay: .24s; }
+  .demo.rise { animation-delay: .3s; }
+  @keyframes rise { to { opacity: 1; transform: none; } }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  html { scroll-behavior: auto; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <a class="wordmark" href="#top" aria-label="Always On">
+      <svg viewBox="256 264 512 492" aria-hidden="true">
+        <g fill="none" stroke="currentColor" stroke-width="30" stroke-linecap="round">
+          <path d="M446 372c-26-34 26-52 0-88"/><path d="M556 372c-26-34 26-52 0-88"/>
+          <path d="M676 476c104 0 104 132-22 132" stroke-width="38"/>
+        </g>
+        <path d="M316 436h370v62c0 96-78 160-185 160s-185-64-185-160z" fill="currentColor"/>
+        <rect x="276" y="700" width="450" height="38" rx="19" fill="currentColor"/>
+      </svg>
+      Always On
+    </a>
+    <nav><a href="#install">Install</a></nav>
+  </header>
+
+  <main id="top">
+    <div class="hero">
+      <div>
+        <h1 class="rise">Keep your Mac awake, <em>even with the lid closed.</em></h1>
+        <p class="lede rise">Always On is a single cup in your menu bar. Click it and your Mac stops going to sleep. Click it again and everything is back to normal.</p>
+        <div class="actions rise">
+          <a class="button" href="AlwaysOn.dmg" download>
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8.5M4.2 7 8 10.8 11.8 7M2.5 13.5h11"/></svg>
+            Download for Mac
+          </a>
+          <a href="#how">How it works</a>
+        </div>
+        <p class="meta rise">Version __VERSION__ · __SIZE__ · macOS 13 or later · Apple silicon and Intel · Free</p>
+      </div>
+
+      <figure class="demo rise" aria-label="Demo: a menu bar with the Always On cup">
+        <div class="menubar">
+          <button class="cup" type="button" aria-pressed="true" aria-label="Always On is on. Click to turn it off.">
+            <svg viewBox="256 264 512 492" aria-hidden="true">
+              <g fill="none" stroke="currentColor" stroke-width="30" stroke-linecap="round">
+                <path class="steam" d="M446 372c-26-34 26-52 0-88"/><path class="steam" d="M556 372c-26-34 26-52 0-88"/>
+                <path d="M676 476c104 0 104 132-22 132" stroke-width="38"/>
+              </g>
+              <path class="bowl" d="M316 436h370v62c0 96-78 160-185 160s-185-64-185-160z"/>
+              <rect x="276" y="700" width="450" height="38" rx="19" fill="currentColor"/>
+            </svg>
+          </button>
+          <svg viewBox="0 0 20 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M1.5 5.2a12 12 0 0 1 17 0M4.4 8.1a8 8 0 0 1 11.2 0M7.3 11a4 4 0 0 1 5.4 0"/></svg>
+          <svg viewBox="0 0 27 13" fill="none" aria-hidden="true"><rect x=".75" y=".75" width="22.5" height="11.5" rx="3.4" stroke="currentColor" stroke-width="1.2" opacity=".55"/><rect x="2.4" y="2.4" width="15" height="8.2" rx="1.9" fill="currentColor"/><path d="M25.2 4.4v4.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity=".55"/></svg>
+          <span class="clock" aria-hidden="true">Sat 5 Dec 17:42</span>
+        </div>
+        <div class="demo-body" aria-live="polite">
+          <p class="state">Awake.</p>
+          <ul class="checks">
+            <li><span>Left idle for hours</span><span data-on="stays awake" data-off="sleeps">stays awake</span></li>
+            <li><span>Lid closed</span><span data-on="stays awake" data-off="sleeps">stays awake</span></li>
+            <li><span>Display turned off</span><span data-on="stays awake" data-off="sleeps">stays awake</span></li>
+          </ul>
+          <p class="hint">Try it: click the cup in the bar above.</p>
+        </div>
+      </figure>
+    </div>
+
+    <section id="how">
+      <div class="row">
+        <h2>How it works</h2>
+        <div class="steps">
+          <div>
+            <span class="n">1</span>
+            <h3>One click on</h3>
+            <p>Left-click the cup and it fills in. From then on your Mac stays awake: when idle, with the lid closed, with the screen dark. The display itself may still turn off.</p>
+          </div>
+          <div>
+            <span class="n">2</span>
+            <h3>One click off</h3>
+            <p>Click again and macOS goes back to its usual sleep habits. Your choice is remembered, also after a restart.</p>
+          </div>
+          <div>
+            <span class="n">3</span>
+            <h3>Nothing else</h3>
+            <p>Right-click for the only other options: Launch at Login and Quit. No timers, no triggers, no settings window.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="install">
+      <div class="row">
+        <h2>Install</h2>
+        <div>
+          <ol class="install">
+            <li>Download and open AlwaysOn.dmg.</li>
+            <li>Drag Always On into your Applications folder.</li>
+            <li>Open it from Applications. A cup appears in the menu bar.</li>
+          </ol>
+          <p class="install-note">The app is signed and notarized by Apple. The first time, macOS asks whether you want to open an app downloaded from the internet. Click Open.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="notes">
+      <div class="row">
+        <h2>Good to know</h2>
+        <dl class="notes">
+          <div class="wide">
+            <dt>Full Sleep Block</dt>
+            <dd>macOS can still force sleep in one situation: a display is plugged in or unplugged while the lid is closed. The first time you switch Always On on, it offers to close that gap. It asks for your Mac password once and adds a single rule file, <code>/etc/sudoers.d/alwayson</code>, which lets the app flip macOS's own sleep switch (<code>pmset disablesleep</code>) and nothing else. Say no and everything else still works. You can turn it on later from the right-click menu.</dd>
+          </div>
+          <div>
+            <dt>Battery</dt>
+            <dd>An awake Mac uses power. With Full Sleep Block on, Always On steps aside at 5% battery so macOS can still put itself to sleep safely.</dd>
+          </div>
+          <div>
+            <dt>Heat</dt>
+            <dd>A Mac that is awake inside a closed bag gets warm. Switch the cup off before you pack it.</dd>
+          </div>
+          <div>
+            <dt>Privacy</dt>
+            <dd>The app never connects to the internet. No account, no analytics, and this page has no trackers either.</dd>
+          </div>
+          <div>
+            <dt>Removing it</dt>
+            <dd>Quit from the right-click menu and drag the app to the Trash. If you enabled Full Sleep Block, also run <code>sudo rm /etc/sudoers.d/alwayson</code> in Terminal.</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>Always On __VERSION__. Made for friends.</span>
+    <span class="sum">SHA-256 __SHA__</span>
+  </footer>
+
+</div>
+<script>
+(() => {
+  const root = document.documentElement;
+  const cup = document.querySelector(".cup");
+  const state = document.querySelector(".state");
+  const theme = document.querySelector('meta[name="theme-color"]');
+
+  function set(awake) {
+    root.dataset.awake = String(awake);
+    cup.setAttribute("aria-pressed", String(awake));
+    cup.setAttribute("aria-label", awake ? "Always On is on. Click to turn it off." : "Always On is off. Click to turn it on.");
+    state.textContent = awake ? "Awake." : "Free to sleep.";
+    document.querySelectorAll(".checks [data-on]").forEach(el => { el.textContent = awake ? el.dataset.on : el.dataset.off; });
+    theme.content = awake ? "#FAF9F5" : "#191918";
+  }
+  cup.addEventListener("click", () => {
+    cup.classList.add("touched");
+    set(root.dataset.awake !== "true");
+  });
+  if (location.hash === "#asleep") set(false);
+
+  // The demo clock tells the visitor's real time, the way a menu bar does.
+  const clock = document.querySelector(".clock");
+  function tick() {
+    const now = new Date();
+    const day = now.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).replace(",", "");
+    const time = now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    clock.textContent = day + " " + time;
+  }
+  tick();
+  setInterval(tick, 15000);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,72 @@
+<img src="assets/icon.svg" width="96" alt="">
+
+# Always On
+
+A menu bar app for macOS that does one thing: while its cup icon is on, your Mac does not go to sleep, even with the lid closed. Click the cup to turn it on, click it again to turn it off.
+
+No timers, no triggers, no settings window. One Swift file, no dependencies.
+
+![The Always On download page](assets/page.png)
+
+## Install
+
+1. Download **[AlwaysOn.dmg](https://github.com/bespaloff/AlwaysOn/releases/latest/download/AlwaysOn.dmg)**. The same file is on the download page at [alwayson.bots.partners](https://alwayson.bots.partners).
+2. Open it and drag Always On into your Applications folder.
+3. Open Always On from Applications. A cup appears in the menu bar.
+
+The download is signed and notarized by Apple, so the first time macOS only asks the usual question about opening an app downloaded from the internet. It needs macOS 13 or later and runs on Apple silicon and Intel.
+
+## Use
+
+- **Left-click the cup** to toggle. A filled cup means the Mac stays awake: when idle, with the lid closed, with the screen dark. An outline cup means normal sleep.
+- **Right-click the cup** for the only other options: Launch at Login, Enable Full Sleep Block, and Quit.
+- The display may still turn off. Only sleep is blocked.
+- Your choice is remembered across restarts. Quitting the app restores normal sleep.
+
+## How it works
+
+Everything is in [`main.swift`](main.swift). There are three layers.
+
+1. **Power assertions.** The app holds `PreventUserIdleSystemSleep` and `PreventSystemSleep`, the same mechanism the `caffeinate` command uses. This stops idle sleep, and macOS releases the holds by itself if the app dies. It does not stop lid-close sleep.
+2. **Lid-close override.** The app calls `kPMSetClamshellSleepState` on the kernel's power manager (`IOPMrootDomain`), which tells it not to sleep when the lid closes. This needs no admin rights. The system power daemon writes to the same flag and clears it when a display is connected or disconnected, so the app puts it back every 2 seconds. If the lid is already closed at that moment, macOS can still go to sleep before the flag is back.
+3. **Full Sleep Block (optional).** To close that gap the app can flip macOS's global sleep switch with `pmset -a disablesleep 1`, which the kernel honours for every kind of sleep. That command needs root, so the app asks for your password once and installs `/etc/sudoers.d/alwayson`. The rule permits exactly two commands without a password, `pmset -a disablesleep 0` and `pmset -a disablesleep 1`, and is checked with `visudo` before it is put in place. You are offered this the first time you switch the cup on, and it is in the right-click menu afterwards.
+
+## Good to know
+
+- **Battery.** An awake Mac uses power. With Full Sleep Block on, the app lifts the block at 5% battery so macOS can still put itself to sleep safely, and restores it once the Mac is charging.
+- **Heat.** A Mac that is awake inside a closed bag gets warm. Switch the cup off before you pack it.
+- **Apple menu → Sleep** does nothing while Full Sleep Block is active.
+- **Force-quitting** the app while it is on can leave the overrides in place. Open the app again and switch the cup off to put things right, or run `sudo pmset -a disablesleep 0`.
+- **Privacy.** The app never connects to the internet.
+
+## Remove
+
+Quit from the right-click menu and drag the app to the Trash. If you enabled Full Sleep Block, also remove its rule:
+
+```sh
+sudo rm /etc/sudoers.d/alwayson
+```
+
+## Build from source
+
+You need the Xcode command line tools (`xcode-select --install`). Nothing else.
+
+```sh
+./build.sh            # builds build/AlwaysOn.app for Apple silicon and Intel, signed for this Mac only
+./build.sh install    # also copies it to /Applications and launches it
+./build.sh release    # Developer ID signing, notarization, and build/AlwaysOn.dmg
+```
+
+`release` needs a Developer ID Application certificate and a `notarytool` keychain profile. Set `ALWAYSON_SIGN_IDENTITY` and `ALWAYSON_NOTARY_PROFILE` if yours are named differently from the defaults in the script.
+
+The download page lives in [`site/`](site). `./deploy.sh` fills in the version, size and checksum and uploads it over SSH to the server named in `DEPLOY_HOST`.
+
+## Status
+
+Built and tested on macOS 27 on Apple silicon. The Intel build has only been run under Rosetta. Full Sleep Block is the newest part and has had little real-world testing so far, so reports are welcome.
+
+## License
+
+[MIT](LICENSE). Do what you like with it.
+
+The fonts in `site/fonts` are Source Serif 4 and Instrument Sans, both under the SIL Open Font License; their license files are next to them.
