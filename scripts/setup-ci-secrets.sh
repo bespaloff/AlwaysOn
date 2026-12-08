@@ -7,6 +7,13 @@
 #
 #   ./scripts/setup-ci-secrets.sh           do it
 #   ./scripts/setup-ci-secrets.sh --check   only show which certificate would be exported
+#
+# The notarization key is an App Store Connect API key of the same team as the certificate
+# (https://appstoreconnect.apple.com/access/integrations/api). In a terminal the script asks
+# for it. Without one (for example when started from another program), pass it in:
+#   NOTARY_ISSUER_ID=...  required
+#   NOTARY_KEY_PATH=...   default: the first ~/.appstoreconnect/private_keys/AuthKey_*.p8
+#   NOTARY_KEY_ID=...     default: taken from the file name
 set -e
 cd "$(dirname "$0")/.."
 
@@ -64,32 +71,38 @@ if [ "$1" = "--check" ]; then
 	exit 0
 fi
 
-echo "1/2  Developer ID certificate. macOS will ask for your login password to export it."
-PASSWORD=$(openssl rand -hex 24)
-P12_OUT="$WORK/cert.p12" P12_PASSWORD="$PASSWORD" swift "$WORK/export.swift"
-base64 -i "$WORK/cert.p12" | gh secret set DEVELOPER_ID_P12
-gh secret set DEVELOPER_ID_P12_PASSWORD --body "$PASSWORD"
+# Asks on the keyboard when there is one; otherwise the value has to come from the environment.
+ask() { # ask VARIABLE "question" "default"
+	eval "current=\${$1:-}"
+	if [ -z "$current" ] && [ -t 0 ]; then
+		printf "     %s%s: " "$2" "${3:+ [$3]}"
+		read -r current
+	fi
+	current=${current:-$3}
+	[ -n "$current" ] || { echo "Missing $1. Set it in the environment or run this in a terminal."; exit 1; }
+	eval "$1=\$current"
+}
+
+# The notarization key comes first: if it is wrong, nothing has been exported or stored yet.
+echo "1/2  Notarization key (App Store Connect API key of the same team as the certificate)"
+ask NOTARY_KEY_PATH "Path to the .p8 file" "$(ls "$HOME"/.appstoreconnect/private_keys/AuthKey_*.p8 2>/dev/null | head -1)"
+[ -f "$NOTARY_KEY_PATH" ] || { echo "No such file: $NOTARY_KEY_PATH"; exit 1; }
+ask NOTARY_KEY_ID "Key ID" "$(basename "$NOTARY_KEY_PATH" .p8 | sed 's/^AuthKey_//')"
+ask NOTARY_ISSUER_ID "Issuer ID" ""
+echo "     Checking the key with Apple..."
+xcrun notarytool history --key "$NOTARY_KEY_PATH" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID" >/dev/null
+echo "     Apple accepts it."
 
 echo
-echo "2/2  Notarization key: an App Store Connect API key of the same team as the certificate."
-echo "     Create one, or look up its IDs, at https://appstoreconnect.apple.com/access/integrations/api"
-DEFAULT_KEY=$(ls "$HOME"/.appstoreconnect/private_keys/AuthKey_*.p8 2>/dev/null | head -1)
-printf "     Path to the .p8 file [%s]: " "$DEFAULT_KEY"
-read -r KEY
-KEY=${KEY:-$DEFAULT_KEY}
-[ -f "$KEY" ] || { echo "No such file: $KEY"; exit 1; }
-DEFAULT_ID=$(basename "$KEY" .p8 | sed 's/^AuthKey_//')
-printf "     Key ID [%s]: " "$DEFAULT_ID"
-read -r KEY_ID
-KEY_ID=${KEY_ID:-$DEFAULT_ID}
-printf "     Issuer ID: "
-read -r ISSUER_ID
+echo "2/2  Developer ID certificate. macOS will ask for your login password to export it."
+PASSWORD=$(openssl rand -hex 24)
+P12_OUT="$WORK/cert.p12" P12_PASSWORD="$PASSWORD" swift "$WORK/export.swift"
 
-echo "     Checking the key with Apple..."
-xcrun notarytool history --key "$KEY" --key-id "$KEY_ID" --issuer "$ISSUER_ID" >/dev/null
-gh secret set NOTARY_KEY < "$KEY"
-gh secret set NOTARY_KEY_ID --body "$KEY_ID"
-gh secret set NOTARY_ISSUER_ID --body "$ISSUER_ID"
+base64 -i "$WORK/cert.p12" | gh secret set DEVELOPER_ID_P12
+gh secret set DEVELOPER_ID_P12_PASSWORD --body "$PASSWORD"
+gh secret set NOTARY_KEY < "$NOTARY_KEY_PATH"
+gh secret set NOTARY_KEY_ID --body "$NOTARY_KEY_ID"
+gh secret set NOTARY_ISSUER_ID --body "$NOTARY_ISSUER_ID"
 
 echo
 echo "Done. The next merge into main is built, signed, notarized and released on GitHub."
