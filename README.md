@@ -24,7 +24,7 @@ The download is signed and notarized by Apple, so the first time macOS only asks
 - **Keep Display Awake and Dim When Idle** starts off. While Always On is active, it keeps the display awake and dims the built-in panel after one minute. Input restores its previous brightness.
 - Your choice is remembered across restarts. Quitting the app restores normal sleep.
 
-Idle dimming uses more power than display sleep. With the screen saver off, the desktop can remain unlocked while the panel looks dark. Manual lock still works. If the app exits unexpectedly while dimmed, use the brightness keys to restore brightness.
+Idle dimming uses more power than display sleep. While it is on, macOS does not start the screen saver or turn the display off by itself, so the Mac does not lock on its own and the desktop can remain unlocked while the panel looks dark. Manual lock (Control-Command-Q) still works. If the app exits unexpectedly while dimmed, use the brightness keys to restore brightness.
 
 ## How it works
 

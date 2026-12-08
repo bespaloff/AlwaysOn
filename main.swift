@@ -498,8 +498,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             alert.alertStyle = .warning
             alert.messageText = "Keep the display awake?"
             alert.informativeText = "Always On will keep the display powered and dim the built-in panel after one minute. "
-                + "This uses more power than display sleep. With the screen saver off, the desktop can remain unlocked "
-                + "while it looks dark. The screen saver and manual locking can still lock the session."
+                + "This uses more power than display sleep. While this is on, macOS does not start the screen saver "
+                + "or turn the display off by itself, so the Mac does not lock on its own and the desktop can stay "
+                + "unlocked while it looks dark. Lock it yourself when you step away (Control-Command-Q)."
             alert.addButton(withTitle: "Keep Display Awake")
             alert.addButton(withTitle: "Cancel")
             alert.buttons[0].keyEquivalent = ""
