@@ -2,7 +2,7 @@
 
 # Always On
 
-A menu bar app for macOS that does one thing: while its cup icon is on, your Mac does not go to sleep, even with the lid closed. Click the cup to turn it on, click it again to turn it off.
+A menu bar app for macOS that keeps your Mac awake, even with the lid closed. Click the cup to turn it on, click it again to turn it off.
 
 No timers, no triggers, no settings window. One Swift file, no dependencies.
 
@@ -18,8 +18,9 @@ The download is signed and notarized by Apple, so the first time macOS only asks
 
 ## Use
 
-- **Left-click the cup** to toggle. A filled cup means the Mac stays awake: when idle, with the lid closed, with the screen dark. An outline cup means normal sleep.
-- **Right-click the cup** for the only other options: Launch at Login, Enable Full Sleep Block, and Quit.
+- **Left-click the cup** to toggle. A filled cup means Always On is active. An outline cup means normal sleep.
+- **Right-click the cup** for Allow Sleep on Battery With Lid Closed, Launch at Login, Enable Full Sleep Block, and Quit.
+- **Allow Sleep on Battery With Lid Closed** starts off. Turn it on to let macOS handle lid-close sleep on battery. The app still blocks idle sleep while the lid is open.
 - The display may still turn off. Only sleep is blocked.
 - Your choice is remembered across restarts. Quitting the app restores normal sleep.
 
@@ -35,7 +36,7 @@ Everything is in [`main.swift`](main.swift). There are three layers.
 
 - **Battery.** An awake Mac uses power. With Full Sleep Block on, the app lifts the block at 5% battery so macOS can still put itself to sleep safely, and restores it once the Mac is charging.
 - **Heat.** A Mac that is awake inside a closed bag gets warm. Switch the cup off before you pack it.
-- **Apple menu → Sleep** does nothing while Full Sleep Block is active.
+- **Apple menu → Sleep** does nothing while Full Sleep Block is active. The battery option pauses Full Sleep Block until you reconnect external power.
 - **Force-quitting** the app while it is on can leave the overrides in place. Open the app again and switch the cup off to put things right, or run `sudo pmset -a disablesleep 0`.
 - **Privacy.** The app never connects to the internet.
 
