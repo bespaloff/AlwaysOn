@@ -8,6 +8,8 @@ cd "$(dirname "$0")"
 APP=build/AlwaysOn.app
 IDENTITY="${ALWAYSON_SIGN_IDENTITY:-Developer ID Application}"
 NOTARY_PROFILE="${ALWAYSON_NOTARY_PROFILE:-notarytool}"
+# On a build server there is no keychain profile: set NOTARY_KEY (path to an App Store Connect
+# API key .p8), NOTARY_KEY_ID and NOTARY_ISSUER_ID instead.
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -27,11 +29,21 @@ if [ "$1" = "release" ]; then
 	mkdir -p "$STAGE"
 	ditto "$APP" "$STAGE/AlwaysOn.app"
 	ln -s /Applications "$STAGE/Applications"
-	hdiutil create -quiet -volname "Always On" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+	# hdiutil sometimes reports "Resource busy" on shared build machines, so try a few times.
+	tries=0
+	until hdiutil create -quiet -volname "Always On" -srcfolder "$STAGE" -ov -format UDZO "$DMG"; do
+		tries=$((tries + 1))
+		[ "$tries" -ge 3 ] && exit 1
+		sleep 5
+	done
 	rm -rf "$STAGE"
 	codesign --force --timestamp --sign "$IDENTITY" "$DMG"
 	# Apple checks the disk image and everything in it; the ticket is then attached to the image.
-	xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait
+	if [ -n "$NOTARY_KEY" ]; then
+		xcrun notarytool submit "$DMG" --key "$NOTARY_KEY" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID" --wait
+	else
+		xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait
+	fi
 	xcrun stapler staple "$DMG"
 	echo "Built $DMG"
 	exit 0

@@ -85,6 +85,7 @@ svg { display: block; }
 header { display: flex; align-items: center; justify-content: space-between; padding-block: 28px; }
 .wordmark { display: flex; align-items: center; gap: 10px; font: 500 21px/1 var(--serif); letter-spacing: -.01em; text-decoration: none; }
 .wordmark svg { width: 22px; height: 22px; color: var(--clay); }
+header nav { display: flex; gap: 28px; }
 header nav a { font-size: 15px; text-decoration: none; }
 header nav a:hover { text-decoration: underline; }
 
@@ -257,7 +258,7 @@ footer .sum { font: 400 12px/1.5 var(--mono); overflow-wrap: anywhere; max-width
       </svg>
       Always On
     </a>
-    <nav><a href="#install">Install</a></nav>
+    <nav><a href="#install">Install</a><a href="https://github.com/bespaloff/AlwaysOn" rel="noopener">GitHub</a></nav>
   </header>
 
   <main id="top">
@@ -272,7 +273,7 @@ footer .sum { font: 400 12px/1.5 var(--mono); overflow-wrap: anywhere; max-width
           </a>
           <a href="#how">How it works</a>
         </div>
-        <p class="meta rise">Version __VERSION__ · __SIZE__ · macOS 13 or later · Apple silicon and Intel · Free</p>
+        <p class="meta rise">Version __VERSION__ · __SIZE__ · macOS 13 or later · Apple silicon and Intel · Free and <a href="https://github.com/bespaloff/AlwaysOn" rel="noopener">open source</a></p>
       </div>
 
       <figure class="demo rise" aria-label="Demo: a menu bar with the Always On cup">
@@ -361,6 +362,10 @@ footer .sum { font: 400 12px/1.5 var(--mono); overflow-wrap: anywhere; max-width
             <dd>The app never connects to the internet. No account, no analytics, and this page has no trackers either.</dd>
           </div>
           <div>
+            <dt>Open source</dt>
+            <dd>Always On is a single Swift file, published <a href="https://github.com/bespaloff/AlwaysOn" rel="noopener">on GitHub</a> under the MIT license. Read exactly what it does, build it yourself, or change it.</dd>
+          </div>
+          <div class="wide">
             <dt>Removing it</dt>
             <dd>Quit from the right-click menu and drag the app to the Trash. If you enabled Full Sleep Block, also run <code>sudo rm /etc/sudoers.d/alwayson</code> in Terminal.</dd>
           </div>
@@ -370,7 +375,7 @@ footer .sum { font: 400 12px/1.5 var(--mono); overflow-wrap: anywhere; max-width
   </main>
 
   <footer>
-    <span>Always On __VERSION__. Made for friends.</span>
+    <span>Always On __VERSION__. Made for friends. <a href="https://github.com/bespaloff/AlwaysOn" rel="noopener">Source on GitHub</a>.</span>
     <span class="sum">SHA-256 __SHA__</span>
   </footer>
 

@@ -1,0 +1,124 @@
+name: Build and release
+
+# Pull requests get a build check. Every merge into main that touches the app or the
+# download page is built, signed, notarized and published as a GitHub release.
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths:
+      - main.swift
+      - Info.plist
+      - build.sh
+      - deploy.sh
+      - assets/**
+      - site/**
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Build check
+    if: github.event_name == 'pull_request'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build (not signed, no secrets involved)
+        run: ./build.sh
+
+  release:
+    name: Build, sign, notarize, release
+    if: github.event_name != 'pull_request'
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    env:
+      # Set once with scripts/setup-ci-secrets.sh. Pull requests from forks never see them.
+      HAS_SECRETS: ${{ secrets.DEVELOPER_ID_P12 != '' && secrets.NOTARY_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build only (signing secrets are not set up yet)
+        if: env.HAS_SECRETS != 'true'
+        run: |
+          ./build.sh
+          echo "::warning::Nothing was released: the signing secrets are missing. Run scripts/setup-ci-secrets.sh once on a Mac that has the Developer ID certificate."
+
+      - name: Pick the version
+        if: env.HAS_SECRETS == 'true'
+        run: |
+          # The version in Info.plist is the base. If that release already exists,
+          # count up a patch number: 1.1, then 1.1.1, 1.1.2, and so on.
+          base=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Info.plist)
+          version=$base
+          n=0
+          while git rev-parse -q --verify "refs/tags/v$version" >/dev/null; do
+            n=$((n + 1))
+            version=$base.$n
+          done
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" -c "Set :CFBundleVersion $GITHUB_RUN_NUMBER" Info.plist
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "Releasing version $version"
+
+      - name: Load the signing certificate into a temporary keychain
+        if: env.HAS_SECRETS == 'true'
+        env:
+          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          NOTARY_KEY_CONTENT: ${{ secrets.NOTARY_KEY }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password=$(openssl rand -hex 24)
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+
+          printf '%s' "$DEVELOPER_ID_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -P "$DEVELOPER_ID_P12_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          # Apple's intermediate certificate, so the signature chains up to Apple's root.
+          curl -fsSL -o "$RUNNER_TEMP/DeveloperIDG2CA.cer" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
+          security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$keychain" || true
+          security set-key-partition-list -S apple-tool:,apple: -k "$keychain_password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+
+          printf '%s\n' "$NOTARY_KEY_CONTENT" > "$RUNNER_TEMP/notary.p8"
+          rm "$RUNNER_TEMP/cert.p12"
+
+      - name: Build, sign and notarize
+        if: env.HAS_SECRETS == 'true'
+        env:
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          export NOTARY_KEY="$RUNNER_TEMP/notary.p8"
+          ./build.sh release
+          spctl -a -t open --context context:primary-signature -vv build/AlwaysOn.dmg
+
+      - name: Assemble the download page
+        if: env.HAS_SECRETS == 'true'
+        run: |
+          ./deploy.sh local
+          tar -czf build/site.tar.gz -C build/site .
+
+      - name: Publish the release
+        if: env.HAS_SECRETS == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" build/AlwaysOn.dmg build/site.tar.gz \
+            --title "Always On $VERSION" --generate-notes --target "$GITHUB_SHA"
+
+      - name: Remove the keychain and keys
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/notary.p8"

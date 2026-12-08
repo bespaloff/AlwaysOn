@@ -62,6 +62,17 @@ You need the Xcode command line tools (`xcode-select --install`). Nothing else.
 
 The download page lives in [`site/`](site). `./deploy.sh` fills in the version, size and checksum and uploads it over SSH to the server named in `DEPLOY_HOST`.
 
+## Automatic releases
+
+Merging a pull request into `main` publishes a new version by itself.
+
+1. GitHub Actions builds the app on a hosted Mac, signs it with the Developer ID certificate, has Apple notarize it, and attaches `AlwaysOn.dmg` to a new GitHub release. See the [workflow](.github/workflows/release.yml). Pull requests only get a build check and never see the signing secrets.
+2. The web server checks GitHub every five minutes and copies the new release onto the download page. That is [`server/update.sh`](server/update.sh), run from cron. Nothing on GitHub needs access to the server.
+
+A release is named after the version in `Info.plist`. If that version was already released, a patch number is added: 1.1, then 1.1.1, then 1.1.2. Changes that only touch the README do not trigger a release.
+
+Signing needs five repository secrets. Set them once by running `./scripts/setup-ci-secrets.sh` on a Mac that has the certificate. Until they exist, merges are built but not released.
+
 ## Status
 
 Built and tested on macOS 27 on Apple silicon. The Intel build has only been run under Rosetta. Full Sleep Block is the newest part and has had little real-world testing so far, so reports are welcome.
