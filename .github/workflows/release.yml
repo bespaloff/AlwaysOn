@@ -27,7 +27,9 @@ jobs:
   check:
     name: Build check
     if: github.event_name == 'pull_request'
-    runs-on: macos-latest
+    # Set the repository variable MAC_RUNNER (for example macos-15-intel) when GitHub is short
+    # of the default Apple silicon Macs. The app is built for both architectures either way.
+    runs-on: ${{ vars.MAC_RUNNER || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v5
       - name: Build (not signed, no secrets involved)
@@ -36,7 +38,9 @@ jobs:
   release:
     name: Build, sign, notarize, release
     if: github.event_name != 'pull_request'
-    runs-on: macos-latest
+    # Set the repository variable MAC_RUNNER (for example macos-15-intel) when GitHub is short
+    # of the default Apple silicon Macs. The app is built for both architectures either way.
+    runs-on: ${{ vars.MAC_RUNNER || 'macos-latest' }}
     permissions:
       contents: write
     env:
