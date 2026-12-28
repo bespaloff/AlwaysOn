@@ -355,8 +355,8 @@ final class IdleDisplayDimming {
 
     private func restoreBrightness() {
         guard let savedBrightness, let current = brightness(on: display) else { return }
-        // A manual brightness change takes precedence over the saved value.
-        if abs(current - dimBrightness) < 0.01,
+        // Automatic brightness also moves the dimmed value, so only a brighter panel counts as a manual change.
+        if current < savedBrightness,
            Self.brightnessAPI?.write(display, savedBrightness) != 0 { return }
         self.savedBrightness = nil
     }
