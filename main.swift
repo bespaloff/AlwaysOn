@@ -293,7 +293,7 @@ final class IdleDisplayDimming {
         return (unsafeBitCast(read, to: ReadBrightness.self), unsafeBitCast(write, to: WriteBrightness.self))
     }()
 
-    private let dimBrightness: Float = 0.05
+    private let dimBrightness: Float = 0
     private let powerManagement = IOPMFindPowerManagement(mach_port_t(MACH_PORT_NULL))
     private var display: CGDirectDisplayID = 0
     private var assertion: IOPMAssertionID?
@@ -514,11 +514,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let alert = NSAlert()
             alert.alertStyle = .warning
             alert.messageText = "Keep the display awake?"
-            alert.informativeText = "Always On will keep the display powered and dim the built-in panel when macOS would turn it off. "
+            alert.informativeText = "Always On will keep the display powered and dim the built-in panel to zero when macOS would turn it off. "
                 + "Set that time in System Settings > Lock Screen. "
                 + "This uses more power than display sleep. While this is on, macOS does not start the screen saver "
                 + "or turn the display off by itself, so the Mac does not lock on its own and the desktop can stay "
-                + "unlocked while it looks dark. Lock it yourself when you step away (Control-Command-Q)."
+                + "unlocked while it looks off. Lock it yourself when you step away (Control-Command-Q)."
             alert.addButton(withTitle: "Keep Display Awake")
             alert.addButton(withTitle: "Cancel")
             alert.buttons[0].keyEquivalent = ""
