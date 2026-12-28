@@ -293,8 +293,8 @@ final class IdleDisplayDimming {
         return (unsafeBitCast(read, to: ReadBrightness.self), unsafeBitCast(write, to: WriteBrightness.self))
     }()
 
-    private let idleDelay: TimeInterval = 60
     private let dimBrightness: Float = 0.05
+    private let powerManagement = IOPMFindPowerManagement(mach_port_t(MACH_PORT_NULL))
     private var display: CGDirectDisplayID = 0
     private var assertion: IOPMAssertionID?
     private var timer: Timer?
@@ -337,7 +337,16 @@ final class IdleDisplayDimming {
         return value
     }
 
+    /// When macOS would turn the display off on the current power source. Never if the user chose that.
+    private func displayOffDelay() -> TimeInterval {
+        var minutes: UInt = 0
+        guard IOPMGetAggressiveness(powerManagement, UInt(kPMMinutesToDim), &minutes) == kIOReturnSuccess,
+              minutes > 0 else { return .infinity }
+        return TimeInterval(minutes) * 60
+    }
+
     private func updateBrightness() {
+        let idleDelay = displayOffDelay()
         let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
         guard idle >= idleDelay else {
             restoreBrightness()
@@ -497,7 +506,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let alert = NSAlert()
             alert.alertStyle = .warning
             alert.messageText = "Keep the display awake?"
-            alert.informativeText = "Always On will keep the display powered and dim the built-in panel after one minute. "
+            alert.informativeText = "Always On will keep the display powered and dim the built-in panel when macOS would turn it off. "
+                + "Set that time in System Settings > Lock Screen. "
                 + "This uses more power than display sleep. While this is on, macOS does not start the screen saver "
                 + "or turn the display off by itself, so the Mac does not lock on its own and the desktop can stay "
                 + "unlocked while it looks dark. Lock it yourself when you step away (Control-Command-Q)."
